@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frontier Bastion</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #111; color: #eee; font-family: 'Segoe UI', Consolas, monospace; }
+    #game-container { position: relative; width: 100vw; height: 100vh; }
+    #game-canvas { display: block; width: 100%; height: 100%; cursor: default; }
+    #minimap-canvas { position: absolute; bottom: 8px; left: 8px; border: 2px solid #555; background: #000; cursor: pointer; }
+
+    /* HUD overlay */
+    #hud { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; }
+    #hud > * { pointer-events: auto; }
+    #resource-bar { display: flex; gap: 24px; padding: 8px 16px; background: rgba(0,0,0,0.75); font-size: 14px; }
+    .resource-item { display: flex; align-items: center; gap: 6px; }
+    .resource-icon { width: 14px; height: 14px; border-radius: 2px; }
+
+    /* Bottom panel */
+    #bottom-panel { position: absolute; bottom: 0; left: 180px; right: 0; height: 160px; background: rgba(0,0,0,0.8); border-top: 1px solid #444; display: flex; }
+    #selection-info { flex: 1; padding: 8px 12px; overflow-y: auto; font-size: 13px; }
+    #action-panel { width: 280px; padding: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; align-content: start; }
+    .action-btn { background: #333; border: 1px solid #555; color: #eee; font-size: 11px; padding: 6px 2px; cursor: pointer; text-align: center; border-radius: 3px; }
+    .action-btn:hover { background: #555; }
+    .action-btn.disabled { opacity: 0.4; cursor: not-allowed; }
+    .action-btn .hotkey { color: #ff0; font-size: 10px; display: block; }
+
+    /* Build placement feedback */
+    #placement-info { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); padding: 6px 14px; border-radius: 4px; font-size: 13px; display: none; }
+
+    /* Wave / game status */
+    #game-status { position: absolute; top: 40px; right: 16px; font-size: 14px; text-align: right; }
+    #wave-info { color: #f88; }
+    #timer-info { color: #8cf; }
+
+    /* Win/Lose overlay */
+    #game-over-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 100; }
+    #game-over-overlay h1 { font-size: 48px; margin-bottom: 16px; }
+    #game-over-overlay button { font-size: 18px; padding: 10px 30px; cursor: pointer; }
+
+    /* Upgrade panel */
+    #upgrade-panel { position: absolute; top: 50px; left: 16px; background: rgba(0,0,0,0.85); border: 1px solid #555; padding: 8px; border-radius: 4px; display: none; min-width: 200px; }
+    #upgrade-panel h3 { font-size: 13px; margin-bottom: 6px; color: #ff0; }
+    .upgrade-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 12px; }
+    .upgrade-btn { background: #335; border: 1px solid #558; color: #eee; padding: 3px 8px; cursor: pointer; border-radius: 2px; font-size: 11px; }
+    .upgrade-btn:hover { background: #447; }
+    .upgrade-btn.researched { background: #252; border-color: #5a5; cursor: default; }
+
+    /* Save/Load */
+    #save-load-panel { position: absolute; top: 8px; right: 16px; display: flex; gap: 6px; }
+    #save-load-panel button { background: #333; border: 1px solid #555; color: #eee; padding: 4px 10px; cursor: pointer; font-size: 12px; border-radius: 3px; }
+    #save-load-panel button:hover { background: #555; }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <canvas id="minimap-canvas" width="176" height="176"></canvas>
+
+    <div id="hud">
+      <div id="resource-bar">
+        <div class="resource-item">
+          <div class="resource-icon" style="background:#fa0;"></div>
+          <span>Ore: <span id="res-ore">0</span></span>
+        </div>
+        <div class="resource-item">
+          <div class="resource-icon" style="background:#0af;"></div>
+          <span>Power: <span id="res-power">0</span> / <span id="res-power-max">0</span></span>
+        </div>
+        <div class="resource-item">
+          <span>Tick: <span id="res-tick">0</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div id="game-status">
+      <div id="wave-info"></div>
+      <div id="timer-info"></div>
+    </div>
+
+    <div id="bottom-panel">
+      <div id="selection-info">Select units or buildings</div>
+      <div id="action-panel"></div>
+    </div>
+
+    <div id="placement-info"></div>
+
+    <div id="upgrade-panel">
+      <h3>Research</h3>
+      <div id="upgrade-list"></div>
+    </div>
+
+    <div id="save-load-panel">
+      <button id="btn-save">Save (F5)</button>
+      <button id="btn-load">Load (F9)</button>
+    </div>
+
+    <div id="game-over-overlay">
+      <h1 id="game-over-text"></h1>
+      <button id="btn-restart">Restart</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
