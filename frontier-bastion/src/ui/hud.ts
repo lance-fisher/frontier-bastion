@@ -1,5 +1,6 @@
 /**
  * HUD: updates DOM elements based on game state.
+ * Crown and Conquest medieval theming.
  */
 
 import { GameState, Entity, GameCommand, TICKS_PER_SECOND } from '../sim/types';
@@ -46,8 +47,8 @@ export function updateHUD(
         if (e.team === 'enemy') enemyCount++;
       }
       waveEl.textContent = enemyCount > 0
-        ? `Final wave! ${enemyCount} enemies remaining`
-        : 'All waves cleared!';
+        ? `Final assault! ${enemyCount} enemies remaining`
+        : 'The realm is secured!';
     }
   }
   if (timerEl) {
@@ -127,15 +128,19 @@ function updateSelectionPanel(
   // Action buttons
   let html = '';
 
-  // Check if any workers selected
+  // Building buttons (when workers selected)
   const hasWorkers = selected.some(e => e.isWorker);
   if (hasWorkers) {
     const buildings: [string, string, string][] = [
-      ['depot', 'Depot (D)', 'D'],
-      ['powerplant', 'Power (P)', 'P'],
+      ['depot', 'Stockpile (D)', 'D'],
+      ['powerplant', 'Windmill (P)', 'P'],
       ['barracks', 'Barracks (B)', 'B'],
-      ['turret', 'Turret (T)', 'T'],
-      ['wall', 'Wall (W)', 'W'],
+      ['archeryRange', 'Archery (R)', 'R'],
+      ['stable', 'Stable (E)', 'E'],
+      ['turret', 'Tower (T)', 'T'],
+      ['wall', 'Palisade (F)', 'F'],
+      ['siegeWorkshop', 'Siege (G)', 'G'],
+      ['blacksmith', 'Smith (K)', 'K'],
     ];
     for (const [defId, label] of buildings) {
       const def = BUILDING_DEFS[defId];
@@ -200,7 +205,7 @@ function updateUpgradePanel(state: GameState, pushCommand: (cmd: GameCommand) =>
   const list = document.getElementById('upgrade-list');
   if (!panel || !list) return;
 
-  // Show upgrade panel if HQ is selected
+  // Show upgrade panel if Keep is selected
   const hqSelected = Array.from(state.entities.values()).some(e => e.selected && e.isHQ);
   panel.style.display = hqSelected ? 'block' : 'none';
 
@@ -247,8 +252,8 @@ function updateGameOver(state: GameState): void {
 
   if (state.gameOver) {
     overlay.style.display = 'flex';
-    text.textContent = state.gameWon ? 'VICTORY!' : 'DEFEAT';
-    text.style.color = state.gameWon ? '#0f0' : '#f00';
+    text.textContent = state.gameWon ? 'VICTORY!' : 'THE REALM HAS FALLEN';
+    text.style.color = state.gameWon ? '#4f4' : '#f44';
   } else {
     overlay.style.display = 'none';
   }

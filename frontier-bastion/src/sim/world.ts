@@ -9,8 +9,8 @@ const ALL_UNIT_DEFS = { ...UNIT_DEFS, ...ENEMY_UNIT_DEFS };
 
 export function createWorld(seed = 42): GameState {
   const mapData = generateMap(seed);
-  const w = 64;
-  const h = 64;
+  const w = 80;
+  const h = 80;
   const rng = new SeededRNG(seed);
 
   const state: GameState = {
@@ -19,6 +19,7 @@ export function createWorld(seed = 42): GameState {
     mapWidth: w,
     mapHeight: h,
     terrain: mapData.terrain,
+    elevation: mapData.elevation,
     passable: new Uint8Array(w * h),
     entities: new Map(),
     nextEntityId: 1,
@@ -38,12 +39,12 @@ export function createWorld(seed = 42): GameState {
     gameWon: false,
   };
 
-  // Place HQ
+  // Place Keep
   const hqX = mapData.playerStart.x - 1;
   const hqY = mapData.playerStart.y - 1;
   spawnBuilding(state, 'hq', hqX, hqY, 'player', false);
 
-  // Spawn starting workers
+  // Spawn starting peasants
   for (let i = 0; i < 3; i++) {
     spawnUnit(state, 'worker', mapData.playerStart.x - 1 + i, mapData.playerStart.y + 3, 'player');
   }

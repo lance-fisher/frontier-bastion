@@ -17,6 +17,21 @@ import { toFP, fpDistSq, fpToTile } from '../util/fixedpoint';
 
 const ALL_UNIT_DEFS = { ...UNIT_DEFS, ...ENEMY_UNIT_DEFS };
 
+// ─── Elevation Helpers ──────────────────────────────────────────────────────
+
+/** Get the elevation at an entity's current tile position */
+function getEntityElevation(state: GameState, e: Entity): number {
+  if (e.type === 'building' && e.tileX !== undefined && e.tileY !== undefined) {
+    return state.elevation[e.tileY * state.mapWidth + e.tileX] || 0;
+  }
+  const tx = fpToTile(e.pos.x);
+  const ty = fpToTile(e.pos.y);
+  if (tx >= 0 && ty >= 0 && tx < state.mapWidth && ty < state.mapHeight) {
+    return state.elevation[ty * state.mapWidth + tx] || 0;
+  }
+  return 0;
+}
+
 // ─── Command Processing ─────────────────────────────────────────────────────
 
 export function processCommands(state: GameState): void {
@@ -186,7 +201,12 @@ function handleUpgradeCommand(state: GameState, cmd: GameCommand): void {
 export function canPlaceBuilding(state: GameState, defId: string, tx: number, ty: number): boolean {
   const def = BUILDING_DEFS[defId];
   if (!def) return false;
-  const { mapWidth, mapHeight, terrain, passable } = state;
+  const { mapWidth, mapHeight, terrain, passable, elevation } = state;
+
+  // Get elevation of the first tile — all footprint tiles must match
+  const baseElev = elevation[ty * mapWidth + tx] || 0;
+  // Buildings can only be placed on elevation 0 (valley) or 1 (plains)
+  if (baseElev > 1) return false;
 
   for (let dy = 0; dy < def.height; dy++) {
     for (let dx = 0; dx < def.width; dx++) {
@@ -194,9 +214,10 @@ export function canPlaceBuilding(state: GameState, defId: string, tx: number, ty
       const y = ty + dy;
       if (x < 0 || y < 0 || x >= mapWidth || y >= mapHeight) return false;
       if (!TERRAIN_BUILDABLE[terrain[y * mapWidth + x] as TerrainType]) return false;
+      // All tiles in footprint must be the same elevation
+      if ((elevation[y * mapWidth + x] || 0) !== baseElev) return false;
       // Check no existing building occupies this tile
       if (!passable[y * mapWidth + x]) {
-        // tile is blocked, could be terrain or building
         return false;
       }
     }
@@ -469,11 +490,17 @@ export function combatSystem(state: GameState): void {
       if (!e.turretTarget || !state.entities.has(e.turretTarget)) {
         e.turretTarget = findNearestEnemy(state, e)?.id;
       }
-      // Verify target in range
+      // Verify target in range (with elevation bonus)
       const target = e.turretTarget ? state.entities.get(e.turretTarget) : undefined;
       if (target) {
         const dist = fpDistSq(e.pos.x, e.pos.y, target.pos.x, target.pos.y);
-        const range = e.attackRange || 0;
+        let range = e.attackRange || 0;
+        // High ground range bonus: +1 tile range
+        const tElev = getEntityElevation(state, e);
+        const tTargetElev = getEntityElevation(state, target);
+        if (tElev >= tTargetElev + 1) {
+          range += toFP(1);
+        }
         if (dist > range * range) {
           e.turretTarget = findNearestEnemy(state, e)?.id;
         }
@@ -483,7 +510,27 @@ export function combatSystem(state: GameState): void {
       if ((e.attackCooldownTimer || 0) >= effectiveCooldown && e.turretTarget) {
         const tgt = state.entities.get(e.turretTarget);
         if (tgt) {
-          tgt.hp -= e.attackDamage;
+          // Elevation combat modifiers
+          const attackerElev = getEntityElevation(state, e);
+          const targetElev = getEntityElevation(state, tgt);
+          let damage = e.attackDamage;
+
+          if (attackerElev >= targetElev + 1) {
+            // High ground bonus: +15% damage
+            damage = Math.round(damage * 1.15);
+          } else if (attackerElev < targetElev) {
+            // Low ground penalty: 10% miss chance
+            const rng = new SeededRNG(state.rngState);
+            if (rng.next() < 0.10) {
+              // Miss!
+              state.rngState = rng.getState();
+              e.attackCooldownTimer = 0;
+              continue;
+            }
+            state.rngState = rng.getState();
+          }
+
+          tgt.hp -= damage;
           e.attackCooldownTimer = 0;
           if (tgt.hp <= 0) {
             entitiesToRemove.push(tgt.id);
@@ -507,12 +554,33 @@ export function combatSystem(state: GameState): void {
           continue;
         }
         const dist = fpDistSq(e.pos.x, e.pos.y, target.pos.x, target.pos.y);
-        const range = e.attackRange || 0;
+        let range = e.attackRange || 0;
+        // Elevation range bonus
+        const aElev = getEntityElevation(state, e);
+        const tElev2 = getEntityElevation(state, target);
+        if (aElev >= tElev2 + 1) {
+          range += toFP(1); // +1 tile range from high ground
+        }
         if (dist <= range * range) {
           // In range — fire
           e.path = undefined;
           if ((e.attackCooldownTimer || 0) >= (e.attackCooldown || 20)) {
-            target.hp -= e.attackDamage;
+            let damage = e.attackDamage;
+            // Elevation damage modifiers
+            if (aElev >= tElev2 + 1) {
+              // High ground: +15% damage
+              damage = Math.round(damage * 1.15);
+            } else if (aElev < tElev2) {
+              // Low ground: 10% miss chance
+              const rng = new SeededRNG(state.rngState);
+              if (rng.next() < 0.10) {
+                state.rngState = rng.getState();
+                e.attackCooldownTimer = 0;
+                continue;
+              }
+              state.rngState = rng.getState();
+            }
+            target.hp -= damage;
             e.attackCooldownTimer = 0;
             if (target.hp <= 0) {
               entitiesToRemove.push(target.id);
@@ -573,12 +641,19 @@ export function combatSystem(state: GameState): void {
 function findNearestEnemy(state: GameState, entity: Entity): Entity | undefined {
   let nearest: Entity | undefined;
   let nearestDist = Infinity;
-  const range = entity.attackRange || toFP(entity.sightRange);
-  const rangeSq = range * range;
+  let baseRange = entity.attackRange || toFP(entity.sightRange);
+  // High ground extends detection/attack range by +1 tile
+  const entityElev = getEntityElevation(state, entity);
 
   for (const e of state.entities.values()) {
     if (e.team === entity.team) continue;
     if (e.hp <= 0) continue;
+    let range = baseRange;
+    const targetElev = getEntityElevation(state, e);
+    if (entityElev >= targetElev + 1) {
+      range += toFP(1);
+    }
+    const rangeSq = range * range;
     const d = fpDistSq(entity.pos.x, entity.pos.y, e.pos.x, e.pos.y);
     if (d < nearestDist && d <= rangeSq) {
       nearestDist = d;

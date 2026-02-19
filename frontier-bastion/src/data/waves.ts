@@ -18,12 +18,16 @@ export function generateWaves(totalWaves = 10): WaveConfig[] {
     const spawnTick = firstWaveTick + i * waveInterval;
     const raiders = 3 + i * 2;
     const heavies = i >= 3 ? Math.floor((i - 2) * 1.5) : 0;
+    const archers = i >= 5 ? Math.floor((i - 4) * 1.2) : 0;
 
     const units: { defId: string; count: number }[] = [
       { defId: 'raider', count: raiders },
     ];
     if (heavies > 0) {
       units.push({ defId: 'heavy', count: heavies });
+    }
+    if (archers > 0) {
+      units.push({ defId: 'enemyArcher', count: archers });
     }
 
     waves.push({ waveNumber: i + 1, spawnTick, units });

@@ -107,7 +107,8 @@ export interface GameState {
   mapWidth: number;
   mapHeight: number;
   terrain: number[];      // flat array [y * w + x] of TerrainType
-  passable: Uint8Array;   // dynamic passability (terrain + buildings)
+  elevation: Uint8Array;  // elevation per tile: 0=valley, 1=plains, 2=hills, 3=cliffs
+  passable: Uint8Array;   // dynamic passability (terrain + buildings + elevation)
   entities: Map<number, Entity>;
   nextEntityId: number;
   oreNodes: OreNode[];

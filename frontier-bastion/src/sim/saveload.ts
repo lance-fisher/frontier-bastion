@@ -11,6 +11,7 @@ interface SerializedState {
   mapWidth: number;
   mapHeight: number;
   terrain: number[];
+  elevation: number[];
   entities: [number, Entity][];
   nextEntityId: number;
   oreNodes: OreNode[];
@@ -29,6 +30,7 @@ export function serializeState(state: GameState): string {
     mapWidth: state.mapWidth,
     mapHeight: state.mapHeight,
     terrain: state.terrain,
+    elevation: Array.from(state.elevation),
     entities: Array.from(state.entities.entries()),
     nextEntityId: state.nextEntityId,
     oreNodes: state.oreNodes,
@@ -53,6 +55,7 @@ export function deserializeState(json: string): GameState {
     mapWidth: data.mapWidth,
     mapHeight: data.mapHeight,
     terrain: data.terrain,
+    elevation: new Uint8Array(data.elevation || new Array(data.mapWidth * data.mapHeight).fill(1)),
     passable: new Uint8Array(data.mapWidth * data.mapHeight), // rebuilt
     entities: new Map(data.entities),
     nextEntityId: data.nextEntityId,

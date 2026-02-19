@@ -1,5 +1,6 @@
 /**
  * Main entry point. Sets up the game loop, connects sim/render/input.
+ * Supports both web and iOS (Capacitor) targets.
  */
 
 import { GameState, GameCommand, TICK_MS } from './sim/types';
@@ -10,8 +11,9 @@ import { serializeState, deserializeState } from './sim/saveload';
 import { Camera, createCamera, centerCameraOn, clampCamera } from './render/camera';
 import { render, createRenderState, RenderState } from './render/renderer';
 import { renderMinimap } from './render/minimap';
-import { InputState, createInputState, setupInputHandlers, handleEdgeScroll } from './ui/input';
+import { InputState, createInputState, setupInputHandlers, setupTouchHandlers, handleEdgeScroll } from './ui/input';
 import { updateHUD } from './ui/hud';
+import { isTouchDevice, isCapacitor } from './util/platform';
 
 // ─── Game Globals ────────────────────────────────────────────────────────────
 
@@ -38,7 +40,7 @@ function init(): void {
   inputState = createInputState();
 
   resizeCanvas();
-  cam = createCamera(canvas.width, canvas.height);
+  cam = createCamera(window.innerWidth, window.innerHeight);
 
   // Center camera on HQ
   for (const e of state.entities.values()) {
@@ -50,13 +52,16 @@ function init(): void {
   clampCamera(cam, state.mapWidth, state.mapHeight);
 
   setupInputHandlers(canvas, inputState, cam, state, renderState, pushCommand);
+  if (isTouchDevice()) {
+    setupTouchHandlers(canvas, inputState, cam, state, renderState, pushCommand);
+  }
   setupSaveLoad();
   setupRestart();
 
   window.addEventListener('resize', () => {
     resizeCanvas();
-    cam.viewWidth = canvas.width;
-    cam.viewHeight = canvas.height;
+    cam.viewWidth = window.innerWidth;
+    cam.viewHeight = window.innerHeight;
   });
 
   // Start game loop
@@ -64,8 +69,14 @@ function init(): void {
 }
 
 function resizeCanvas(): void {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 // ─── Game Loop (fixed timestep) ─────────────────────────────────────────────
@@ -110,35 +121,63 @@ function gameLoop(timestamp: number): void {
   requestAnimationFrame(gameLoop);
 }
 
-// ─── Save / Load ─────────────────────────────────────────────────────────────
+// ─── Save / Load (supports both web localStorage and Capacitor Preferences) ─
+
+const SAVE_KEY = 'frontier-bastion-save';
+
+async function storageSave(key: string, value: string): Promise<void> {
+  if (isCapacitor()) {
+    const { Preferences } = await import('@capacitor/preferences');
+    await Preferences.set({ key, value });
+  } else {
+    localStorage.setItem(key, value);
+  }
+}
+
+async function storageLoad(key: string): Promise<string | null> {
+  if (isCapacitor()) {
+    const { Preferences } = await import('@capacitor/preferences');
+    const { value } = await Preferences.get({ key });
+    return value;
+  } else {
+    return localStorage.getItem(key);
+  }
+}
 
 function setupSaveLoad(): void {
   const saveBtn = document.getElementById('btn-save');
   const loadBtn = document.getElementById('btn-load');
 
-  saveBtn?.addEventListener('click', saveGame);
-  loadBtn?.addEventListener('click', loadGame);
+  saveBtn?.addEventListener('click', () => void saveGame());
+  loadBtn?.addEventListener('click', () => void loadGame());
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F5') {
       e.preventDefault();
-      saveGame();
+      void saveGame();
     }
     if (e.key === 'F9') {
       e.preventDefault();
-      loadGame();
+      void loadGame();
+    }
+  });
+
+  // Auto-save when app goes to background (iOS multitasking)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && !state.gameOver) {
+      void saveGame(true);
     }
   });
 }
 
-function saveGame(): void {
+async function saveGame(silent = false): Promise<void> {
   const json = serializeState(state);
-  localStorage.setItem('frontier-bastion-save', json);
-  showNotification('Game saved!');
+  await storageSave(SAVE_KEY, json);
+  if (!silent) showNotification('Game saved!');
 }
 
-function loadGame(): void {
-  const json = localStorage.getItem('frontier-bastion-save');
+async function loadGame(): Promise<void> {
+  const json = await storageLoad(SAVE_KEY);
   if (!json) {
     showNotification('No save found');
     return;
