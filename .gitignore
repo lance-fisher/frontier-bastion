@@ -170,3 +170,8 @@ cython_debug/
 #.idea/
 
 **/*.xcodeproj/*
+# Claude Code
+.claude/
+
+# Node
+node_modules/
